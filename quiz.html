@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Take Quiz</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      background: url("https://images.unsplash.com/photo-1523240795612-9a054b0db644") no-repeat center center fixed;
+      background-size: cover;
+      color: #333;
+    }
+    header {
+      background: rgba(0,0,0,0.7);
+      color: #fff;
+      padding: 20px;
+      text-align: center;
+    }
+    .container {
+      max-width: 1000px;
+      margin: 30px auto;
+      padding: 20px;
+      background: rgba(255,255,255,0.95);
+      border-radius: 12px;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.2);
+    }
+    .question-card {
+      background: #f9f9f9;
+      border-radius: 8px;
+      padding: 16px;
+      margin: 18px 0;
+      border: 1px solid #ddd;
+      position: relative;
+    }
+    .question-card h3 { margin: 0 0 10px 0; font-size: 18px; }
+    label.option {
+      display: block;
+      margin: 8px 0;
+      cursor: pointer;
+      font-size: 16px;
+      align-items: center;
+    }
+    input[type="radio"] { margin-right: 10px; cursor: pointer; }
+    .actions { text-align: center; margin-top: 12px; }
+    .btn {
+      padding: 12px 20px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .btn-primary { background:#007bff; color:#fff; }
+    .btn-primary:hover { background:#0056b3; }
+    /* States */
+    .correct { background: #e6f9ea; border-color: #9fe1b8; }
+    .wrong   { background: #ffecec; border-color: #f1a3a3; }
+    .unattempted { background: #fffbe6; border-color: #ffe58f; }
+    .badge {
+      position: absolute;
+      right: 12px;
+      top: 12px;
+      padding: 6px 10px;
+      border-radius: 12px;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .badge.correct { background: #2f9d3e; color: #fff; }
+    .badge.wrong   { background: #d32f2f; color: #fff; }
+    .badge.unattempted { background: #facc15; color: #000; }
+    /* Summary */
+    .summary {
+      margin-top: 18px;
+      padding: 12px;
+      border-radius: 8px;
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1 id="quizTitle">Quiz</h1>
+  </header>
+
+  <div class="container">
+    <div id="quizContent"></div>
+    <div class="actions">
+      <button class="btn btn-primary" id="submitBtn">✅ Submit Quiz</button>
+    </div>
+    <div id="resultSummary" class="summary" style="display:none;"></div>
+  </div>
+
+  <script>
+    const quizId = new URLSearchParams(window.location.search).get('id');
+    const quizApiBase = "http://localhost:2030/quiz";
+    const answerApi = "http://localhost:2030/answer/getResult";
+
+    function getQid(q, i) {
+      return q.qid ?? q.id ?? q.questionId ?? (i+1);
+    }
+
+    function escapeHtml(s) {
+      if (!s) return "";
+      return String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")
+        .replace(/"/g,"&quot;").replace(/'/g,"&#39;");
+    }
+
+    async function loadQuiz() {
+      if (!quizId) { alert("Missing quiz id"); return; }
+      const res = await fetch(`${quizApiBase}/${quizId}`);
+      if (!res.ok) { alert("Failed to load quiz"); return; }
+      const quiz = await res.json();
+
+      document.getElementById("quizTitle").innerText = `${quiz.title} (${quiz.category})`;
+      const container = document.getElementById("quizContent");
+      container.innerHTML = "";
+
+      quiz.questionList.forEach((q, idx) => {
+        const qid = getQid(q, idx);
+        const qCard = document.createElement("div");
+        qCard.className = "question-card";
+        qCard.dataset.qid = qid;
+
+        const optAId = `q${qid}_A`;
+        const optBId = `q${qid}_B`;
+        const optCId = `q${qid}_C`;
+        const optDId = `q${qid}_D`;
+
+        qCard.innerHTML = `
+          <h3>Q${idx+1}: ${escapeHtml(q.questionTitle)}</h3>
+          <label class="option" for="${optAId}">
+            <input id="${optAId}" type="radio" name="q_${qid}" value="${escapeHtml(q.option1)}">
+            <span>${escapeHtml(q.option1)}</span>
+          </label>
+          <label class="option" for="${optBId}">
+            <input id="${optBId}" type="radio" name="q_${qid}" value="${escapeHtml(q.option2)}">
+            <span>${escapeHtml(q.option2)}</span>
+          </label>
+          <label class="option" for="${optCId}">
+            <input id="${optCId}" type="radio" name="q_${qid}" value="${escapeHtml(q.option3)}">
+            <span>${escapeHtml(q.option3)}</span>
+          </label>
+          <label class="option" for="${optDId}">
+            <input id="${optDId}" type="radio" name="q_${qid}" value="${escapeHtml(q.option4)}">
+            <span>${escapeHtml(q.option4)}</span>
+          </label>`;
+        container.appendChild(qCard);
+      });
+    }
+
+    async function submitQuiz() {
+      const answers = [];
+      document.querySelectorAll('.question-card').forEach(card => {
+        const qid = parseInt(card.dataset.qid, 10);
+        const selected = card.querySelector('input[type=radio]:checked');
+        answers.push({
+          questionId: qid,
+          selectedOption: selected ? selected.value : null
+        });
+      });
+
+      const payload = { quizId: parseInt(quizId,10), answers };
+      let resp;
+      try {
+        resp = await fetch(answerApi, {
+          method: "POST",
+          headers: {"Content-Type":"application/json"},
+          body: JSON.stringify(payload)
+        });
+      } catch(err) { alert("Network error"); return; }
+
+      if (!resp.ok) { alert("Server error: "+resp.status); return; }
+      const result = await resp.json();
+      renderResult(result);
+    }
+
+    function renderResult(root) {
+      const answersArr = root?.answers ?? root?.answerList ?? root?.data ?? null;
+      if (!Array.isArray(answersArr)) { alert("Bad result format"); return; }
+
+      document.querySelectorAll('.question-card').forEach(card => {
+        card.classList.remove('correct','wrong','unattempted');
+        const old = card.querySelector('.badge'); if (old) old.remove();
+        card.querySelectorAll('input[type=radio]').forEach(r => r.disabled = true);
+      });
+
+      let correctCount=0, wrongCount=0, unattemptedCount=0;
+
+      answersArr.forEach(ans => {
+        const qid = String(ans.questionId ?? ans.qid);
+        const card = document.querySelector(`.question-card[data-qid="${qid}"]`);
+        if (!card) return;
+
+        const isCorrect = !!(ans.isCorrect ?? ans.correct);
+        const selected = ans.selectedOption;
+
+        let badge = document.createElement("span");
+        if (selected === null) {
+          card.classList.add('unattempted');
+          badge.className = "badge unattempted";
+          badge.textContent = "Unattempted";
+          unattemptedCount++;
+        } else if (isCorrect) {
+          card.classList.add('correct');
+          badge.className = "badge correct";
+          badge.textContent = "Correct";
+          correctCount++;
+        } else {
+          card.classList.add('wrong');
+          badge.className = "badge wrong";
+          badge.textContent = "Wrong";
+          wrongCount++;
+        }
+        card.appendChild(badge);
+      });
+
+      const summary = document.getElementById("resultSummary");
+      summary.style.display = "block";
+      summary.innerHTML = `
+        ✅ Correct: ${correctCount}<br>
+        ❌ Wrong: ${wrongCount}<br>
+        ⚠️ Unattempted: ${unattemptedCount}<br>
+        <br>
+        Final Score: ${correctCount} / ${answersArr.length}
+      `;
+      summary.scrollIntoView({behavior:'smooth'});
+    }
+
+    document.getElementById("submitBtn").addEventListener("click", submitQuiz);
+    loadQuiz();
+  </script>
+</body>
+</html>

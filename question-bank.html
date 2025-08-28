@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Question Bank</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: 'Poppins', sans-serif;
+      background: linear-gradient(to right, rgba(0,0,0,0.7), rgba(0,0,0,0.7)),
+                  url('https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1950&q=80') no-repeat center center/cover;
+      color: #fff;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    h1 {
+      text-align: center;
+      margin-bottom: 20px;
+      font-size: 2.5rem;
+      text-shadow: 2px 2px 8px rgba(0,0,0,0.6);
+    }
+
+    .actions {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    .btn {
+      padding: 10px 20px;
+      margin: 5px;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      transition: 0.3s;
+    }
+
+    .btn-refresh { background: #4caf50; color: #fff; }
+    .btn-refresh:hover { background: #388e3c; }
+    .btn-filter { background: #2196f3; color: #fff; }
+    .btn-filter:hover { background: #0b79d0; }
+
+    .input-text {
+      padding: 8px;
+      border-radius: 6px;
+      border: none;
+      margin: 5px;
+    }
+
+    .questions-container {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 20px;
+    }
+
+    .card {
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border-radius: 15px;
+      padding: 20px;
+      box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+      transition: transform 0.3s ease-in-out;
+    }
+
+    .card:hover {
+      transform: translateY(-5px);
+    }
+
+    .question-title {
+      font-size: 1.2rem;
+      font-weight: 600;
+      margin-bottom: 15px;
+    }
+
+    .options {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .option-btn {
+      flex: 1 1 calc(50% - 10px);
+      padding: 10px;
+      border: none;
+      border-radius: 8px;
+      background: #ffeb3b;
+      color: #333;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    .option-btn:hover {
+      background: #ffc107;
+    }
+
+    .form-container {
+      background: rgba(255,255,255,0.1);
+      padding: 20px;
+      margin: 30px auto;
+      border-radius: 15px;
+      max-width: 600px;
+      box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+    }
+
+    .form-container h2 {
+      text-align: center;
+      margin-bottom: 15px;
+    }
+
+    .form-container input, .form-container select {
+      width: 100%;
+      padding: 10px;
+      margin: 8px 0;
+      border-radius: 8px;
+      border: none;
+    }
+
+    .form-container button {
+      width: 100%;
+      padding: 12px;
+      background: #e91e63;
+      border: none;
+      color: #fff;
+      font-weight: bold;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: 0.3s;
+    }
+
+    .form-container button:hover {
+      background: #c2185b;
+    }
+  </style>
+</head>
+<body>
+  <h1>📚 Question Bank</h1>
+
+  <!-- Actions -->
+  <div class="actions">
+    <button class="btn btn-refresh" onclick="loadQuestions()">🔄 Load All Questions</button>
+    <input type="text" id="categoryInput" class="input-text" placeholder="Enter category (e.g. Java)">
+    <button class="btn btn-filter" onclick="loadByCategory()">🔍 Search by Category</button>
+  </div>
+
+  <!-- Questions -->
+  <div class="questions-container" id="questionsContainer">
+    <p style="text-align:center;">Click a button above to load questions.</p>
+  </div>
+
+  <!-- Add Question Form -->
+  <div class="form-container">
+    <h2>Add New Question</h2>
+    <input type="text" id="questionTitle" placeholder="Question Title">
+    <input type="text" id="option1" placeholder="Option 1">
+    <input type="text" id="option2" placeholder="Option 2">
+    <input type="text" id="option3" placeholder="Option 3">
+    <input type="text" id="option4" placeholder="Option 4">
+    <input type="text" id="rightAnswer" placeholder="Right Answer">
+    <input type="text" id="difficultyLevel" placeholder="Difficulty Level (Easy/Medium/Hard)">
+    <input type="text" id="category" placeholder="Category">
+    <button onclick="addQuestion()">➕ Add Question</button>
+  </div>
+
+  <script>
+    const baseUrl = "http://localhost:2030/questions";
+
+    async function loadQuestions() {
+      renderQuestions(`${baseUrl}/all`);
+    }
+
+    async function loadByCategory() {
+      const category = document.getElementById("categoryInput").value;
+      if (!category) {
+        alert("Enter a category first!");
+        return;
+      }
+      renderQuestions(`${baseUrl}/category/${category}`);
+    }
+
+    async function renderQuestions(url) {
+      const container = document.getElementById("questionsContainer");
+      container.innerHTML = "<p style='text-align:center;'>Loading...</p>";
+
+      try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error("Failed to fetch");
+
+        const questions = await response.json();
+        if (questions.length === 0) {
+          container.innerHTML = "<p style='text-align:center;'>No Questions Found</p>";
+          return;
+        }
+
+        container.innerHTML = "";
+        questions.forEach(q => {
+          // detect question ID from possible properties
+          const qId = q.questionId ?? q.id ?? q.qid ?? q.question_id ?? "NA";
+
+          const card = `
+            <div class="card">
+              <div class="question-title">Q${qId}. ${q.questionTitle}</div>
+              <div class="options">
+                <button class="option-btn">${q.option1}</button>
+                <button class="option-btn">${q.option2}</button>
+                <button class="option-btn">${q.option3}</button>
+                <button class="option-btn">${q.option4}</button>
+              </div>
+            </div>
+          `;
+          container.insertAdjacentHTML("beforeend", card);
+        });
+      } catch (error) {
+        container.innerHTML = `<p style="color:red; text-align:center;">Error: ${error.message}</p>`;
+      }
+    }
+
+    async function addQuestion() {
+      const data = {
+        questionTitle: document.getElementById("questionTitle").value,
+        option1: document.getElementById("option1").value,
+        option2: document.getElementById("option2").value,
+        option3: document.getElementById("option3").value,
+        option4: document.getElementById("option4").value,
+        rightAnswer: document.getElementById("rightAnswer").value,
+        difficultyLevel: document.getElementById("difficultyLevel").value,
+        category: document.getElementById("category").value
+      };
+
+      try {
+        const response = await fetch(`${baseUrl}/add`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(data)
+        });
+
+        if (!response.ok) throw new Error("Failed to add question");
+
+        alert("✅ Question added successfully!");
+        loadQuestions(); // reload all after adding
+      } catch (error) {
+        alert("❌ Error: " + error.message);
+      }
+    }
+  </script>
+</body>
+</html>
